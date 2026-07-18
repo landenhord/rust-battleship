@@ -27,13 +27,21 @@ fn main() {
         println!("The server IP is {ip}");
         input = format!("{ip}:{input}");
         server::initialize_server(&input, &mut player1, &mut player2);
-    } else if input == "n" {
-        println!("Enter IP4 of host and port (ip:port):");
-        input.clear();
-        io::stdin().read_line(&mut input).unwrap();
-        input = input.trim_end().to_string();
+    }
+
+    if input == "n" {
+        loop {
+            println!("Enter IP4 of host and port (ip:port):");
+            input.clear();
+            io::stdin().read_line(&mut input).unwrap();
+            input = input.trim_end().to_string();
+
+            if !input.contains(":") {
+                println!("Must provide both host and port\n");
+            } else {
+                break;
+            }
+        }
         client::initialize_client(&input);
-    } else {
-        println!("somethings going wrong");
     }
 }

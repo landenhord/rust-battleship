@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 pub mod client;
 pub mod server;
 
@@ -6,26 +8,88 @@ pub struct BattleShip {
     turn: i32,
     a_winner: bool,
     num_hits: i32,
-    guess_board: Vec<Vec<String>>,
-    ship_board: Vec<Vec<String>>,
-    ships: Vec<i32>,
+    guess_board: Vec<Vec<&'static str>>,
+    ship_board: Vec<Vec<&'static str>>,
+    ships: Vec<usize>,
 }
 
-pub struct Coordinate {
-    row_start: i32,
-    row_end: i32,
-    column_start: i32,
-    column_end: i32,
+pub struct CoordinateRange {
+    row_start: usize,
+    row_end: usize,
+    column_start: usize,
+    column_end: usize,
 }
 
-impl Coordinate {
-    pub fn new(first_coord: &str, second_coord: &str) -> Self {
-        Coordinate {
-            row_start: letter_to_num(&first_coord[0..1]).unwrap(),
-            row_end: letter_to_num(&second_coord[0..1]).unwrap(),
-            column_start: first_coord[1..].parse().unwrap(),
-            column_end: second_coord[1..].parse().unwrap(),
+impl CoordinateRange {
+    pub fn new(first_coord: &str, second_coord: &str) -> Result<Self, &'static str> {
+        let Ok(row_start) = letter_to_num(&first_coord[0..1]) else {
+            return Err("First coordinate must be in form <letter><number>");
+        };
+        let Ok(row_end) = letter_to_num(&second_coord[0..1]) else {
+            return Err("Second coordinate must be in form <letter><number>");
+        };
+        let Ok(column_start) = first_coord[1..].parse::<usize>() else {
+            return Err("First coordinate must be in form <letter><number>");
+        };
+        let Ok(column_end) = second_coord[1..].parse::<usize>() else {
+            return Err("Second coordinate must be in form <letter><number>");
+        };
+
+        Ok(CoordinateRange {
+            row_start,
+            row_end,
+            column_start,
+            column_end,
+        })
+    }
+}
+
+impl FromStr for CoordinateRange {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let ascii_uppercase = s.to_ascii_uppercase();
+        let coordinates: Vec<&str> = ascii_uppercase
+            .trim()
+            .split(&['-', ',', ':'][..])
+            .map(|coord| coord.trim())
+            .collect();
+        if coordinates.len() != 2 {
+            return Err("Two coordinates need to be provided\n");
+        } else if coordinates[0].len() != 2 || coordinates[1].len() != 2 {
+            return Err("Coordinates are of incorrect length\n");
         }
+
+        CoordinateRange::new(coordinates[0], coordinates[1])
+    }
+}
+
+pub struct CoordinatePoint {
+    row: usize,
+    column: usize,
+}
+
+impl CoordinatePoint {
+    pub fn new(coordinate: &str) -> Result<Self, &'static str> {
+        let Ok(row) = letter_to_num(&coordinate[0..1]) else {
+            return Err("Coordinate must be in form <letter><number>");
+        };
+        let Ok(column) = coordinate[1..].parse::<usize>() else {
+            return Err("Coordinate must be in form <letter><number>");
+        };
+
+        Ok(Self { row, column })
+    }
+}
+
+impl FromStr for CoordinatePoint {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let s = s.to_ascii_uppercase();
+        let s = s.trim();
+
+        CoordinatePoint::new(s)
     }
 }
 
@@ -37,7 +101,7 @@ impl Default for BattleShip {
 
 impl BattleShip {
     pub fn new() -> Self {
-        let board: Vec<Vec<String>> = vec![vec![String::from("-"); 10]; 10];
+        let board: Vec<Vec<_>> = vec![vec!["-"; 10]; 10];
         Self {
             turn: 0,
             a_winner: false,
@@ -86,102 +150,71 @@ impl BattleShip {
         result
     }
 
-    fn can_place_ship(&mut self, coordinate: &Coordinate) -> bool {
-        if coordinate.row_start == coordinate.row_end {
-            let row = &coordinate.row_start;
-            let start = &coordinate.column_start.min(coordinate.column_end);
-            let end = &coordinate.column_start.max(coordinate.column_end);
-            if !self
-                .ships
-                .iter()
-                .any(|size| *size == (end - start).abs() + 1)
-            {
-                return false;
-            }
-            for i in *start..=*end {
-                if self.ship_board[*row as usize][i as usize] == ">"
-                    || self.ship_board[*row as usize][i as usize] == "^"
-                {
-                    return false;
-                }
-            }
-            self.ships.remove(
-                self.ships
-                    .iter()
-                    .enumerate()
-                    .find(|size| *size.1 == (end - start).abs() + 1)
-                    .unwrap()
-                    .0,
-            );
+    fn place_ship(&mut self, coordinate: &CoordinateRange) -> Result<(), &'static str> {
+        let (line, start, end) = if coordinate.row_start == coordinate.row_end {
+            (
+                &coordinate.row_start,
+                &coordinate.column_start.min(coordinate.column_end),
+                &coordinate.column_start.max(coordinate.column_end),
+            )
         } else if coordinate.column_start == coordinate.column_end {
-            let column = &coordinate.column_start;
-            let start = &coordinate.row_start.min(coordinate.row_end);
-            let end = &coordinate.row_start.max(coordinate.row_end);
-            if !self
-                .ships
-                .iter()
-                .any(|size| *size == (end - start).abs() + 1)
-            {
-                return false;
-            }
-            for i in *start..=*end {
-                if self.ship_board[*column as usize][i as usize] == ">"
-                    || self.ship_board[*column as usize][i as usize] == "^"
-                {
-                    return false;
+            (
+                &coordinate.column_start,
+                &coordinate.row_start.min(coordinate.row_end),
+                &coordinate.row_end.max(coordinate.row_end),
+            )
+        } else {
+            return Err("Ships cannot be placed diagonally");
+        };
+
+        for i in *start..=*end {
+            if *line == coordinate.row_start {
+                if self.ship_board[*line][i] == ">" || self.ship_board[*line][i] == "^" {
+                    return Err("These spaces are already occupied");
+                }
+            } else {
+                if self.ship_board[i][*line] == ">" || self.ship_board[i][*line] == "^" {
+                    return Err("These spaces are already occupied");
                 }
             }
-            self.ships.remove(
-                self.ships
-                    .iter()
-                    .enumerate()
-                    .find(|size| *size.1 == (end - start).abs() + 1)
-                    .unwrap()
-                    .0,
-            );
-        } else {
-            return false;
         }
-        true
-    }
 
-    pub fn place_ship(&mut self, coordinate: &Coordinate) {
-        if coordinate.row_start == coordinate.row_end {
-            let row = &coordinate.row_start;
-            let start = &coordinate.column_start.min(coordinate.column_end);
-            let end = &coordinate.column_start.max(coordinate.column_end);
-            for i in *start..=*end {
-                self.ship_board[*row as usize][i as usize] = ">".to_string();
-            }
+        if let Some(removed_index) = self
+            .ships
+            .iter()
+            .position(|size| *size == end.abs_diff(*start) + 1)
+        {
+            self.ships.remove(removed_index);
         } else {
-            let column = &coordinate.column_start;
-            let start = &coordinate.row_start.min(coordinate.row_end);
-            let end = &coordinate.row_start.max(coordinate.row_end);
-            for i in *start..=*end {
-                self.ship_board[*column as usize][i as usize] = "^".to_string();
+            return Err("You do not have this size ship to place");
+        }
+
+        for i in *start..=*end {
+            if *line == coordinate.row_start {
+                self.ship_board[*line][i] = ">";
+            } else {
+                self.ship_board[i][*line] = "^";
             }
         }
+        Ok(())
     }
 
-    pub fn guess(&mut self, other: &mut BattleShip, coordinate: &Coordinate) {
-        let row = coordinate.row_start;
-        let column = coordinate.column_start;
+    pub fn guess(&mut self, other: &mut BattleShip, coordinate: &CoordinatePoint) {
+        let row = coordinate.row;
+        let column = coordinate.column;
         if self.is_hit(other, coordinate) {
-            self.guess_board[row as usize][column as usize] = "X".to_string();
-            other.ship_board[row as usize][column as usize] = "X".to_string();
+            self.guess_board[row][column] = "X";
+            other.ship_board[row][column] = "X";
             self.num_hits += 1;
         } else {
-            self.guess_board[row as usize][column as usize] = "O".to_string();
-            other.ship_board[row as usize][column as usize] = "O".to_string();
+            self.guess_board[row][column] = "O";
+            other.ship_board[row][column] = "O";
         }
         self.turn += 1;
     }
 
-    fn is_hit(&self, other: &BattleShip, coordinate: &Coordinate) -> bool {
-        let (row, column) = (
-            coordinate.row_start as usize,
-            coordinate.column_start as usize,
-        );
+    fn is_hit(&self, other: &BattleShip, coordinate: &CoordinatePoint) -> bool {
+        let (row, column) = (coordinate.row, coordinate.column);
         other.ship_board[row][column] == ">" || other.ship_board[row][column] == "^"
     }
 
@@ -202,23 +235,23 @@ impl BattleShip {
     }
 }
 
-fn num_to_letter(num: &usize) -> Result<String, &'static str> {
+fn num_to_letter(num: &usize) -> Result<&'static str, &'static str> {
     match num {
-        0 => Ok(String::from("A")),
-        1 => Ok(String::from("B")),
-        2 => Ok(String::from("C")),
-        3 => Ok(String::from("D")),
-        4 => Ok(String::from("E")),
-        5 => Ok(String::from("F")),
-        6 => Ok(String::from("G")),
-        7 => Ok(String::from("H")),
-        8 => Ok(String::from("I")),
-        9 => Ok(String::from("J")),
+        0 => Ok("A"),
+        1 => Ok("B"),
+        2 => Ok("C"),
+        3 => Ok("D"),
+        4 => Ok("E"),
+        5 => Ok("F"),
+        6 => Ok("G"),
+        7 => Ok("H"),
+        8 => Ok("I"),
+        9 => Ok("J"),
         _ => Err("Bad argument to num_to_letter()"),
     }
 }
 
-fn letter_to_num(str: &str) -> Result<i32, &'static str> {
+fn letter_to_num(str: &str) -> Result<usize, &'static str> {
     match str {
         "A" => Ok(0),
         "B" => Ok(1),

@@ -2,8 +2,8 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
 };
-
-use crate::{BattleShip, Coordinate, letter_to_num};
+use std::str::FromStr;
+use crate::{BattleShip, CoordinatePoint, CoordinateRange};
 
 pub fn initialize_server(address: &str, player1: &mut BattleShip, player2: &mut BattleShip) {
     let listener = TcpListener::bind(address).expect("Failed to bind");
@@ -29,20 +29,16 @@ fn handle_server(stream: TcpStream, player1: &mut BattleShip, player2: &mut Batt
         io::stdin()
             .read_line(&mut coordinates)
             .expect("Failed to read line");
-        let ascii_uppercase = coordinates.to_ascii_uppercase();
-        let coordinates: Vec<&str> = ascii_uppercase
-            .trim()
-            .split(&['-', ',', ':'][..])
-            .map(|coord| coord.trim())
-            .collect();
-        let coordinates = Coordinate::new(coordinates[0], coordinates[1]);
+        let coordinates = match CoordinateRange::from_str(&coordinates) {
+            Ok(range) => range,
+            Err(e) => {
+                println!("{e}");
+                continue;
+            },
+        };
 
-        if player1.can_place_ship(&coordinates) {
-            player1.place_ship(&coordinates);
-        } else {
-            println!(
-                "Invalid coordinate entered (check if you have that size ship or if something is blocking your way)"
-            );
+        if let Err(e) = player1.place_ship(&coordinates) {
+            println!("{e}\n");
         }
     }
     println!("You've placed all of your ships!");
@@ -64,22 +60,17 @@ fn handle_server(stream: TcpStream, player1: &mut BattleShip, player2: &mut Batt
         reader
             .read_line(&mut coordinates)
             .expect("Failed to read line");
-        let ascii_uppercase = coordinates.to_ascii_uppercase();
-        let coordinates: Vec<&str> = ascii_uppercase
-            .trim()
-            .split(&['-', ',', ':'][..])
-            .map(|coord| coord.trim())
-            .collect();
-        let coordinates = Coordinate::new(coordinates[0], coordinates[1]);
-        if player2.can_place_ship(&coordinates) {
-            player2.place_ship(&coordinates);
-        } else {
-            writeln!(
-                writer,
-                "Invalid coordinate entered (check if you have that size ship or if something is blocking your way)"
-            ).unwrap();
-        }
+        let coordinates = match CoordinateRange::from_str(&coordinates) {
+            Ok(range) => range,
+            Err(e) => {
+                println!("{e}");
+                continue;
+            },
+        };
 
+        if let Err(e) = player2.place_ship(&coordinates) {
+            writeln!(writer, "{e}").unwrap();
+        }
         writeln!(writer, "{}", player2.get_ships_left()).unwrap();
     }
     writeln!(writer, "You've placed all of your ships").unwrap();
@@ -93,16 +84,15 @@ fn handle_server(stream: TcpStream, player1: &mut BattleShip, player2: &mut Batt
     writeln!(writer, "{is_not_winner}").unwrap();
     while is_not_winner {
         print!("{}", player1.print_boards());
-        println!("Enter the row-colun coordinate of where you want to guess");
-        let mut coordinate = String::new();
-        io::stdin().read_line(&mut coordinate).expect("Bad input");
-        let coordinate = coordinate.to_ascii_uppercase();
-        let coordinate = coordinate.trim();
-        let coordinate = Coordinate {
-            row_start: letter_to_num(&coordinate[0..1]).unwrap(),
-            row_end: letter_to_num(&coordinate[0..1]).unwrap(),
-            column_start: coordinate[1..].parse().unwrap(),
-            column_end: coordinate[1..].parse().unwrap(),
+        println!("Enter the row-column coordinate of where you want to guess");
+        let coordinate = loop {
+            let mut input = String::new();
+            io::stdin().read_line(&mut input).expect("Bad input");
+
+            match CoordinatePoint::from_str(&input) {
+                Ok(coord) => break coord,
+                Err(e) => println!("{e}\n"),
+            }
         };
         player1.guess(player2, &coordinate);
         print!("{}", player1.print_boards());
@@ -111,18 +101,17 @@ fn handle_server(stream: TcpStream, player1: &mut BattleShip, player2: &mut Batt
         write!(writer, "{}", player2.print_boards()).unwrap();
         writeln!(
             writer,
-            "Enter the row-colun coordinate of where you want to guess"
+            "Enter the row-column coordinate of where you want to guess"
         )
         .unwrap();
-        let mut coordinate = String::new();
-        reader.read_line(&mut coordinate).expect("Bad input");
-        let coordinate = coordinate.to_ascii_uppercase();
-        let coordinate = coordinate.trim();
-        let coordinate = Coordinate {
-            row_start: letter_to_num(&coordinate[0..1]).unwrap(),
-            row_end: letter_to_num(&coordinate[0..1]).unwrap(),
-            column_start: coordinate[1..].parse().unwrap(),
-            column_end: coordinate[1..].parse().unwrap(),
+        let coordinate = loop {
+            let mut input = String::new();
+            reader.read_line(&mut input).expect("Bad input");
+
+            match CoordinatePoint::from_str(&input) {
+                Ok(coord) => break coord,
+                Err(e) => println!("{e}\n"),
+            }
         };
         player2.guess(player1, &coordinate);
         write!(writer, "{}", player2.print_boards()).unwrap();

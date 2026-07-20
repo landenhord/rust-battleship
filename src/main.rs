@@ -1,5 +1,4 @@
 use clap::{Arg, Command};
-use rust_battleship::BattleShip;
 use rust_battleship::client::initialize_client;
 use rust_battleship::server::initialize_server;
 

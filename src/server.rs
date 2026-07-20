@@ -1,8 +1,7 @@
 use crate::{BattleShip, CoordinatePoint, CoordinateRange};
 use std::str::FromStr;
-use std::sync::Arc;
 use tokio::io;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 pub async fn initialize_server(address: &str) {
@@ -18,7 +17,7 @@ pub async fn initialize_server(address: &str) {
 }
 
 async fn handle_server(stream: TcpStream) {
-    let (mut reader, mut writer) = stream.into_split();
+    let (reader, mut writer) = stream.into_split();
 
     let player1 = tokio::spawn(async move {
         let mut player = BattleShip::new();
@@ -28,7 +27,7 @@ async fn handle_server(stream: TcpStream) {
 
         while player.get_ships_left() > 0 {
             writer
-                .write_all(format!("{}", player.print_ship_board()).as_bytes())
+                .write_all(player.print_ship_board().to_string().as_bytes())
                 .await
                 .unwrap();
             writer
@@ -76,7 +75,7 @@ async fn handle_server(stream: TcpStream) {
             .unwrap();
         while player.get_ships_left() > 0 {
             writer
-                .write_all(format!("{}", player.print_ship_board()).as_bytes())
+                .write_all(player.print_ship_board().to_string().as_bytes())
                 .await
                 .unwrap();
 
@@ -102,7 +101,7 @@ async fn handle_server(stream: TcpStream) {
             };
 
             if let Err(e) = player.place_ship(&coordinates) {
-                writer.write_all(format!("{e}").as_bytes()).await.unwrap();
+                writer.write_all(e.to_string().as_bytes()).await.unwrap();
             }
             writer
                 .write_all(format!("{}", player.get_ships_left()).as_bytes())
@@ -115,7 +114,7 @@ async fn handle_server(stream: TcpStream) {
             .await
             .unwrap();
         writer
-            .write_all(format!("{}", player.print_ship_board()).as_bytes())
+            .write_all(player.print_ship_board().to_string().as_bytes())
             .await
             .unwrap();
 
@@ -137,7 +136,7 @@ async fn handle_server(stream: TcpStream) {
         .unwrap();
     while is_not_winner {
         in_writer
-            .write_all(format!("{}", player1.print_boards()).as_bytes())
+            .write_all(player1.print_boards().to_string().as_bytes())
             .await
             .unwrap();
         in_writer
@@ -163,7 +162,7 @@ async fn handle_server(stream: TcpStream) {
             .unwrap();
 
         out_writer
-            .write_all(format!("{}", player2.print_boards()).as_bytes())
+            .write_all(player2.print_boards().to_string().as_bytes())
             .await
             .unwrap();
         out_writer

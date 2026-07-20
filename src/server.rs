@@ -70,7 +70,7 @@ async fn handle_server(stream: TcpStream) {
         let mut reader = BufReader::new(reader);
 
         writer
-            .write_all(format!("{}", player.get_ships_left()).as_bytes())
+            .write_all(format!("{}\n", player.get_ships_left()).as_bytes())
             .await
             .unwrap();
         while player.get_ships_left() > 0 {
@@ -81,7 +81,7 @@ async fn handle_server(stream: TcpStream) {
 
             writer
                 .write_all(
-                    "Enter the row-column coordinate pair of where to place the ship (start - end)"
+                    "Enter the row-column coordinate pair of where to place the ship (start - end)\n"
                         .as_bytes(),
                 )
                 .await
@@ -95,16 +95,16 @@ async fn handle_server(stream: TcpStream) {
             let coordinates = match CoordinateRange::from_str(&coordinates) {
                 Ok(range) => range,
                 Err(e) => {
-                    println!("{e}");
+                    println!("{e}\n");
                     continue;
                 }
             };
 
             if let Err(e) = player.place_ship(&coordinates) {
-                writer.write_all(e.to_string().as_bytes()).await.unwrap();
+                writer.write_all(format!("{e}\n").as_bytes()).await.unwrap();
             }
             writer
-                .write_all(format!("{}", player.get_ships_left()).as_bytes())
+                .write_all(format!("{}\n", player.get_ships_left()).as_bytes())
                 .await
                 .unwrap();
         }
